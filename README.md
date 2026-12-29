@@ -62,7 +62,6 @@ bar-service/
 │   ├── routes/
 │   │   ├── orders.py                   # Stripe session, webhook, order history
 │   │   ├── menu.py                     # menu CRUD
-│   │   ├── tables.py                   # table lookup
 │   │   ├── auth.py                     # staff/admin password verification
 │   │   ├── analytics.py                # revenue + sales aggregation
 │   │   └── assistant.py               # LLM menu assistant endpoint

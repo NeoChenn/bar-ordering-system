@@ -1,6 +1,5 @@
 from pydantic import BaseModel, UUID4
 from typing import Optional, Literal
-from datetime import datetime
 
 
 # ── Cart / checkout request ───────────────────────────────────────────────────
@@ -31,16 +30,6 @@ class MenuItemUpdate(BaseModel):
     price: Optional[float] = None
     category: Optional[str] = None
     available: Optional[bool] = None
-
-
-class MenuItem(BaseModel):
-    id: UUID4
-    name: str
-    description: Optional[str]
-    price: float
-    category: str
-    available: bool
-    created_at: datetime
 
 
 # ── Orders ────────────────────────────────────────────────────────────────────

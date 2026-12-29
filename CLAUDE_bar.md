@@ -27,32 +27,42 @@ This is a real production system that will be used by a live business and real p
 | Frontend deployment | Vercel |
 | Backend deployment | Railway |
 
-## Project structure (planned)
+## Project structure
 
 ```
-bar-ordering/
+bar-service/
 ├── frontend/
-│   ├── src/
-│   │   ├── pages/
-│   │   │   ├── MenuPage.jsx          # customer-facing menu for a specific table
-│   │   │   ├── CartPage.jsx          # cart review before checkout
-│   │   │   ├── ConfirmationPage.jsx  # post-payment success screen
-│   │   │   ├── StaffDashboard.jsx    # live order dashboard for staff
-│   │   │   └── AdminPanel.jsx        # menu management for parents
-│   │   ├── components/
-│   │   ├── supabaseClient.js
-│   │   └── App.jsx
+│   └── src/
+│       ├── pages/
+│       │   ├── MenuPage.jsx            # customer menu for a specific table
+│       │   ├── CartPage.jsx            # cart review before checkout
+│       │   ├── ConfirmationPage.jsx    # post-payment confirmation + polling
+│       │   ├── StaffDashboard.jsx      # live active-order dashboard
+│       │   ├── OrderHistory.jsx        # searchable full order history
+│       │   ├── AdminPanel.jsx          # menu CRUD (admin only)
+│       │   └── AnalyticsDashboard.jsx  # revenue + sales analytics (admin only)
+│       ├── components/
+│       │   ├── ProtectedRoute.jsx      # inline password prompt for staff/admin routes
+│       │   └── MenuAssistant.jsx       # floating LLM chat bubble on the menu page
+│       ├── context/
+│       │   └── CartContext.jsx         # cart state (React Context + useReducer)
+│       ├── supabaseClient.js
+│       └── App.jsx
 ├── backend/
-│   ├── main.py                       # FastAPI app
+│   ├── main.py
+│   ├── database.py                     # Supabase client singleton (service role)
 │   ├── routes/
-│   │   ├── orders.py                 # create Stripe session, handle webhook
-│   │   ├── menu.py                   # CRUD endpoints for admin panel
-│   │   └── tables.py                 # table lookup
+│   │   ├── orders.py                   # Stripe session, webhook, order history
+│   │   ├── menu.py                     # menu CRUD
+│   │   ├── auth.py                     # staff/admin password verification
+│   │   ├── analytics.py                # revenue + sales aggregation
+│   │   └── assistant.py               # LLM menu assistant endpoint
 │   ├── services/
-│   │   └── stripe_service.py         # Stripe Checkout session creation
+│   │   └── stripe_service.py
 │   └── models/
-│       └── models.py                 # Pydantic models
-└── CLAUDE.md
+│       └── models.py
+└── supabase/
+    └── schema.sql
 ```
 
 ## User flows

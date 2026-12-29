@@ -5,13 +5,6 @@ from database import supabase
 router = APIRouter()
 
 
-@router.get("/")
-async def list_menu_items():
-    """Return all available menu items. Not used by the frontend (calls Supabase directly)."""
-    # TODO (Phase 6 or deployment — kept as a stub for now)
-    raise HTTPException(status_code=501, detail="Not implemented yet")
-
-
 @router.post("/")
 async def create_menu_item(body: MenuItemCreate):
     """Admin: add a new item to the menu."""

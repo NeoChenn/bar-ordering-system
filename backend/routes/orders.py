@@ -232,10 +232,3 @@ async def list_order_history(
 
     result = query.execute()
     return result.data
-
-
-@router.get("/{order_id}")
-async def get_order(order_id: str):
-    """Return a single order by its UUID — used by the staff dashboard."""
-    # TODO (Phase 4)
-    raise HTTPException(status_code=501, detail="Not implemented yet")
