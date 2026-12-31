@@ -1,8 +1,11 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from models.models import MenuItemCreate, MenuItemUpdate
 from database import supabase
+from services.auth import require_admin
 
-router = APIRouter()
+# Every route in this file changes the menu (and so the prices), so admin
+# access is required on the whole router.
+router = APIRouter(dependencies=[Depends(require_admin)])
 
 
 @router.post("/")

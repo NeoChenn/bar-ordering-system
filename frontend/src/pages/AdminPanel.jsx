@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabaseClient'
+import { authFetch } from '../authFetch'
 
 const API_URL = import.meta.env.VITE_API_URL
 
@@ -59,7 +60,7 @@ export default function AdminPanel() {
     try {
       const url = editingId ? `${API_URL}/menu/${editingId}` : `${API_URL}/menu/`
       const method = editingId ? 'PATCH' : 'POST'
-      const response = await fetch(url, {
+      const response = await authFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -78,17 +79,19 @@ export default function AdminPanel() {
   }
 
   async function toggleAvailable(item) {
-    await fetch(`${API_URL}/menu/${item.id}`, {
+    const response = await authFetch(`${API_URL}/menu/${item.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ available: !item.available }),
     })
+    setError(response.ok ? null : 'Could not update availability')
     await fetchItems()
   }
 
   async function handleDelete(item) {
     if (!window.confirm(`Delete "${item.name}"? This cannot be undone.`)) return
-    await fetch(`${API_URL}/menu/${item.id}`, { method: 'DELETE' })
+    const response = await authFetch(`${API_URL}/menu/${item.id}`, { method: 'DELETE' })
+    setError(response.ok ? null : 'Could not delete item')
     await fetchItems()
   }
 

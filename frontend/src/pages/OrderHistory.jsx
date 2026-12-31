@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { authFetch } from '../authFetch'
 
 const API_URL = import.meta.env.VITE_API_URL
 
@@ -38,7 +39,7 @@ export default function OrderHistory() {
       if (appliedFilters.status)      params.set('status',       appliedFilters.status)
       if (appliedFilters.tableNumber) params.set('table_number', appliedFilters.tableNumber)
       try {
-        const res = await fetch(`${API_URL}/orders/history?${params}`)
+        const res = await authFetch(`${API_URL}/orders/history?${params}`)
         if (!res.ok) throw new Error(`Server returned ${res.status}`)
         setOrders(await res.json())
       } catch (err) {

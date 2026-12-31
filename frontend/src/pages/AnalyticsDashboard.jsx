@@ -4,6 +4,7 @@ import {
   BarChart, Bar,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts'
+import { authFetch } from '../authFetch'
 
 const API_URL = import.meta.env.VITE_API_URL
 
@@ -33,7 +34,7 @@ export default function AnalyticsDashboard() {
       setLoading(true)
       setError(null)
       try {
-        const res = await fetch(`${API_URL}/analytics/summary?days=${days}`)
+        const res = await authFetch(`${API_URL}/analytics/summary?days=${days}`)
         if (!res.ok) throw new Error(`Server returned ${res.status}`)
         setData(await res.json())
       } catch (err) {
