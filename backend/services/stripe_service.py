@@ -21,7 +21,9 @@ def create_checkout_session(
     real session ID before redirecting, which the confirmation page uses to poll.
     """
     session = stripe.checkout.Session.create(
-        payment_method_types=["card"],
+        # Card only. API versions from 2026-09-30 reject the older
+        # payment_method_types parameter.
+        allowed_payment_method_types=["card"],
         line_items=line_items,
         mode="payment",
         success_url=success_url,
