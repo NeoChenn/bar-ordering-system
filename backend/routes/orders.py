@@ -1,10 +1,11 @@
 import os
 import json
 import stripe
-from fastapi import APIRouter, HTTPException, Request, Header, Query
+from fastapi import APIRouter, Depends, HTTPException, Request, Header, Query
 from models.models import CheckoutRequest, OrderStatusUpdate
 from database import supabase
 from services import stripe_service
+from services.auth import require_staff
 
 router = APIRouter()
 
@@ -47,7 +48,9 @@ async def create_checkout(body: CheckoutRequest):
         line_items.append({
             "price_data": {
                 "currency": "gbp",
-                "unit_amount": int(price * 100),  # Stripe works in pence
+                # Stripe works in pence. round(), not int(): 4.35 * 100 is
+                # 434.999..., which int() would truncate to 434.
+                "unit_amount": round(price * 100),
                 "product_data": {"name": db_item["name"]},
             },
             "quantity": cart_item.quantity,
@@ -60,12 +63,24 @@ async def create_checkout(body: CheckoutRequest):
             "quantity": cart_item.quantity,
         })
 
+    # Check the table now: discovering a bad table ID after the customer has
+    # paid would leave a payment with no order.
+    table = supabase.from_("tables").select("id").eq("id", str(body.table_id)).execute()
+    if not table.data:
+        raise HTTPException(status_code=400, detail="Table not found")
+
+    # The cart is stored here rather than in Stripe metadata, which is limited
+    # to 500 characters per value (only about four different drinks).
+    pending = supabase.from_("pending_checkouts").insert({
+        "table_id": str(body.table_id),
+        "cart": cart_snapshot,
+    }).execute()
+
     frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173")
 
     session = stripe_service.create_checkout_session(
         line_items=line_items,
-        table_id=str(body.table_id),
-        cart_snapshot=cart_snapshot,
+        pending_checkout_id=pending.data[0]["id"],
         # {CHECKOUT_SESSION_ID} is a Stripe template — replaced with the real
         # session ID before the customer is redirected back to our site.
         success_url=f"{frontend_url}/confirmation?session_id={{CHECKOUT_SESSION_ID}}",
@@ -73,6 +88,28 @@ async def create_checkout(body: CheckoutRequest):
     )
 
     return {"session_url": session.url}
+
+
+def load_checkout(metadata: dict) -> tuple[str, list[dict]]:
+    """Return the table ID and cart snapshot for a paid Checkout session."""
+    checkout_id = metadata.get("pending_checkout_id")
+
+    # Sessions created before pending_checkouts existed carry the cart in their
+    # metadata, and Stripe can deliver them for a few days after deploying.
+    if not checkout_id:
+        if "cart" not in metadata:
+            raise HTTPException(status_code=500, detail="Session has no cart reference")
+        return metadata.get("table_id"), json.loads(metadata["cart"])
+
+    result = supabase.from_("pending_checkouts") \
+        .select("table_id, cart") \
+        .eq("id", checkout_id) \
+        .execute()
+    if not result.data:
+        # 500, not 200: money has been taken, so this must not be dropped.
+        raise HTTPException(status_code=500, detail="Pending checkout not found")
+
+    return result.data[0]["table_id"], result.data[0]["cart"]
 
 
 @router.post("/webhook")
@@ -107,50 +144,19 @@ async def stripe_webhook(
         session = event_dict["data"]["object"]
         session_id = session["id"]
 
-        # Idempotency: Stripe retries webhooks that don't receive a 2xx response.
-        # If we already wrote this order, return 200 immediately rather than
-        # inserting a duplicate.
-        existing = supabase.from_("orders") \
-            .select("id") \
-            .eq("stripe_session_id", session_id) \
-            .execute()
-        if existing.data:
-            return {"received": True}
+        table_id, cart = load_checkout(session.get("metadata") or {})
 
-        metadata = session.get("metadata", {})
-        table_id = metadata.get("table_id")
-        cart = json.loads(metadata.get("cart", "[]"))
-        # amount_total is in pence — convert to pounds to match our schema
-        total_amount = session["amount_total"] / 100
-
-        # Write the order row
-        order_result = supabase.from_("orders").insert({
-            "table_id": table_id,
-            "status": "pending",
-            "stripe_session_id": session_id,
-            "total_amount": total_amount,
+        # Writes the order and its items in one transaction, so a failure can
+        # never leave an order without items. It is also idempotent: if this
+        # session already has an order (Stripe retried or delivered twice), it
+        # does nothing. Any error raises, giving a 500 so Stripe retries.
+        supabase.rpc("create_paid_order", {
+            "p_stripe_session_id": session_id,
+            "p_table_id": table_id,
+            # amount_total is in pence; our schema stores pounds
+            "p_total_amount": session["amount_total"] / 100,
+            "p_items": cart,
         }).execute()
-
-        if not order_result.data:
-            # Return 500 so Stripe retries the webhook
-            raise HTTPException(status_code=500, detail="Failed to write order")
-
-        order_id = order_result.data[0]["id"]
-
-        # Write order items with snapshotted name and price so historical
-        # orders are unaffected by future menu changes or deletions.
-        order_items = [
-            {
-                "order_id": order_id,
-                "menu_item_id": item["menu_item_id"],
-                "item_name": item["name"],
-                "quantity": item["quantity"],
-                "price_at_order": item["price"],
-            }
-            for item in cart
-        ]
-
-        supabase.from_("order_items").insert(order_items).execute()
 
     return {"received": True}
 
@@ -172,7 +178,7 @@ async def get_order_by_session(session_id: str):
     return result.data[0]
 
 
-@router.get("/")
+@router.get("/", dependencies=[Depends(require_staff)])
 async def list_orders():
     """Return active orders (pending/preparing) for the staff dashboard, newest first."""
     result = supabase.from_("orders") \
@@ -183,7 +189,7 @@ async def list_orders():
     return result.data
 
 
-@router.patch("/{order_id}/status")
+@router.patch("/{order_id}/status", dependencies=[Depends(require_staff)])
 async def update_order_status(order_id: str, body: OrderStatusUpdate):
     """
     Allow staff to advance an order's status (preparing / served / cancelled).
@@ -200,7 +206,7 @@ async def update_order_status(order_id: str, body: OrderStatusUpdate):
     return result.data[0]
 
 
-@router.get("/history")
+@router.get("/history", dependencies=[Depends(require_staff)])
 async def list_order_history(
     start_date:   str | None = Query(default=None),
     end_date:     str | None = Query(default=None),

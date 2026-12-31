@@ -50,10 +50,11 @@ bar-service/
 │       │   ├── AdminPanel.jsx          # menu CRUD (admin only)
 │       │   └── AnalyticsDashboard.jsx  # revenue + sales analytics (admin only)
 │       ├── components/
-│       │   ├── ProtectedRoute.jsx      # inline password prompt for staff/admin routes
+│       │   ├── ProtectedRoute.jsx      # Supabase login for staff/admin routes
 │       │   └── MenuAssistant.jsx       # floating LLM chat bubble on the menu page
 │       ├── context/
 │       │   └── CartContext.jsx         # cart state (React Context + useReducer)
+│       ├── authFetch.js                # fetch with the login token attached
 │       ├── supabaseClient.js
 │       └── App.jsx
 ├── backend/
@@ -62,15 +63,16 @@ bar-service/
 │   ├── routes/
 │   │   ├── orders.py                   # Stripe session, webhook, order history
 │   │   ├── menu.py                     # menu CRUD
-│   │   ├── auth.py                     # staff/admin password verification
 │   │   ├── analytics.py                # revenue + sales aggregation
 │   │   └── assistant.py               # LLM menu assistant endpoint
 │   ├── services/
+│   │   ├── auth.py                     # server-side role checks
 │   │   └── stripe_service.py
 │   └── models/
 │       └── models.py
 └── supabase/
-    └── schema.sql
+    ├── schema.sql
+    └── migration_001_security.sql  # upgrades an existing database
 ```
 
 ## Local setup
@@ -98,7 +100,19 @@ npm run dev
 
 ### Database
 
-Run `supabase/schema.sql` in the Supabase SQL editor to create all tables and RLS policies.
+Run `supabase/schema.sql` in the Supabase SQL editor to create all tables and RLS policies. For a database created from an earlier version, run `supabase/migration_001_security.sql` instead.
+
+Then, in the Supabase dashboard:
+
+1. **Authentication → Sign In / Providers:** turn off new user sign-ups.
+2. **Authentication → Users:** add the staff and admin accounts.
+3. Give each account a role in the SQL editor (use `staff` or `admin`):
+
+```sql
+UPDATE auth.users
+SET raw_app_meta_data = raw_app_meta_data || '{"role": "admin"}'
+WHERE email = 'owner@example.com';
+```
 
 ## Environment variables
 
@@ -109,8 +123,6 @@ SUPABASE_KEY=               # service role key (bypasses RLS — backend only)
 STRIPE_SECRET_KEY=          # sk_test_... during development
 STRIPE_WEBHOOK_SECRET=      # from Stripe dashboard webhook setup
 FRONTEND_URL=http://localhost:5173
-STAFF_PASSWORD=             # shared password for /staff and /history
-ADMIN_PASSWORD=             # shared password for /admin and /analytics
 ANTHROPIC_API_KEY=          # for the LLM menu assistant
 ```
 
@@ -128,10 +140,10 @@ VITE_API_URL=http://localhost:8000
 | `/table/:tableId` | Public | Customer menu page |
 | `/cart` | Public | Cart review + checkout |
 | `/confirmation` | Public | Post-payment confirmation |
-| `/staff` | Staff password | Live active-order dashboard |
-| `/history` | Staff password | Full order history with filters |
-| `/admin` | Admin password | Menu CRUD |
-| `/analytics` | Admin password | Revenue + sales analytics |
+| `/staff` | Staff or admin login | Live active-order dashboard |
+| `/history` | Staff or admin login | Full order history with filters |
+| `/admin` | Admin login | Menu CRUD |
+| `/analytics` | Admin login | Revenue + sales analytics |
 
 ## Build status
 

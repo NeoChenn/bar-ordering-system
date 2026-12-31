@@ -1,9 +1,11 @@
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from database import supabase
+from services.auth import require_admin
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
-router = APIRouter()
+# Revenue figures are admin-only.
+router = APIRouter(dependencies=[Depends(require_admin)])
 
 
 @router.get("/summary")

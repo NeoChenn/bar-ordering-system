@@ -1,63 +1,69 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { supabase } from '../supabaseClient'
 
-const API_URL = import.meta.env.VITE_API_URL
+// This only decides what to show. Real protection is on the server: the backend
+// and the database policies check the same role on every request.
+const ALLOWED_ROLES = {
+  staff: ['staff', 'admin'],
+  admin: ['admin'],
+}
 
 export default function ProtectedRoute({ role, children }) {
-  const [authenticated, setAuthenticated] = useState(
-    sessionStorage.getItem('bar_role') === role
-  )
+  const [session, setSession] = useState(undefined)  // undefined = still checking
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    // Fires once with the stored session, then on every sign in or out
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      (_event, newSession) => setSession(newSession)
+    )
+    return () => subscription.unsubscribe()
+  }, [])
 
   async function handleSubmit(e) {
     e.preventDefault()
     setLoading(true)
     setError(null)
 
-    try {
-      const response = await fetch(`${API_URL}/auth/verify`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password, role }),
-      })
-
-      if (!response.ok) {
-        setError('Incorrect password')
-        setPassword('')
-        return
-      }
-
-      sessionStorage.setItem('bar_role', role)
-      setAuthenticated(true)
-    } catch {
-      setError('Could not reach server — is the backend running?')
-    } finally {
-      setLoading(false)
+    const { error: signInError } = await supabase.auth.signInWithPassword({ email, password })
+    if (signInError) {
+      setError(signInError.message)
     }
-  }
-
-  function signOut() {
-    sessionStorage.removeItem('bar_role')
-    setAuthenticated(false)
     setPassword('')
+    setLoading(false)
   }
 
-  if (!authenticated) {
+  if (session === undefined) return <p>Loading...</p>
+
+  const heading = role === 'staff' ? 'Staff access' : 'Admin access'
+
+  if (!session) {
     return (
       <div>
-        <h1>{role === 'staff' ? 'Staff access' : 'Admin access'}</h1>
+        <h1>{heading}</h1>
         <form onSubmit={handleSubmit}>
+          <input
+            type="email"
+            placeholder="Email"
+            value={email}
+            onChange={e => setEmail(e.target.value)}
+            required
+            autoFocus
+          />
+          {' '}
           <input
             type="password"
             placeholder="Password"
             value={password}
             onChange={e => setPassword(e.target.value)}
-            autoFocus
+            required
           />
           {' '}
           <button type="submit" disabled={loading}>
-            {loading ? 'Checking...' : 'Enter'}
+            {loading ? 'Checking...' : 'Sign in'}
           </button>
         </form>
         {error && <p style={{ color: 'red' }}>{error}</p>}
@@ -65,12 +71,14 @@ export default function ProtectedRoute({ role, children }) {
     )
   }
 
+  const allowed = ALLOWED_ROLES[role].includes(session.user.app_metadata?.role)
+
   return (
     <>
       <div style={{ textAlign: 'right', padding: '8px' }}>
-        <button onClick={signOut}>Sign out</button>
+        <button onClick={() => supabase.auth.signOut()}>Sign out</button>
       </div>
-      {children}
+      {allowed ? children : <p>This account does not have {role} access.</p>}
     </>
   )
 }

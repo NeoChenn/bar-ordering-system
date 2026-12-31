@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
+import { authFetch } from '../authFetch'
 
 const API_URL = import.meta.env.VITE_API_URL
 
@@ -25,7 +26,7 @@ export default function StaffDashboard() {
 
   const fetchOrders = useCallback(async () => {
     try {
-      const response = await fetch(`${API_URL}/orders/`)
+      const response = await authFetch(`${API_URL}/orders/`)
       if (!response.ok) throw new Error('Failed to load orders')
       const data = await response.json()
       setOrders(data)
@@ -57,7 +58,7 @@ export default function StaffDashboard() {
 
   async function updateStatus(orderId, newStatus) {
     try {
-      const response = await fetch(`${API_URL}/orders/${orderId}/status`, {
+      const response = await authFetch(`${API_URL}/orders/${orderId}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: newStatus }),
